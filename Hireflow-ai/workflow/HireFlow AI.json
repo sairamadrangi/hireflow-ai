@@ -1,0 +1,767 @@
+{
+  "name": "HireFlow AI",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "documentId": {
+          "__rl": true,
+          "value": "1iENMouNiiVPbVcalfUcGqT2VZqL0NJjiMb1lfoFT0kM",
+          "mode": "list",
+          "cachedResultName": "HireFlow Candidate list 01",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iENMouNiiVPbVcalfUcGqT2VZqL0NJjiMb1lfoFT0kM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 954279951,
+          "mode": "list",
+          "cachedResultName": "Form responses 1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1iENMouNiiVPbVcalfUcGqT2VZqL0NJjiMb1lfoFT0kM/edit#gid=954279951"
+        },
+        "event": "rowAdded",
+        "options": {}
+      },
+      "id": "a24f9bac-7b07-49ca-8a7f-03ae20bcc3e1",
+      "name": "Google Sheets Trigger",
+      "type": "n8n-nodes-base.googleSheetsTrigger",
+      "typeVersion": 1,
+      "position": [
+        -2080,
+        -800
+      ],
+      "credentials": {
+        "googleSheetsTriggerOAuth2Api": {
+          "id": "A9aSPFcRTAmYcU0p",
+          "name": "Google Sheets Trigger account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "5067705b-4c59-4006-90e7-7b0643e7f85c",
+              "name": "file_id",
+              "value": "={{ ($json[\"Upload Your Resume\"].match(/[-\\w]{25,}/) || [])[0] }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "77497764-d0ae-46a2-bebc-8c7c9116adb9",
+      "name": "Edit Fields",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        -1856,
+        -800
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "6bf72434-ef7a-48d4-ba9a-ac55215a7c3d",
+      "name": "Extract from File",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.2,
+      "position": [
+        -1408,
+        -800
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.5 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an expert HR recruiter. Compare this resume with the job role the candidate applied for.\n\nJob Role: {{ $('Google Sheets Trigger').item.json[\"Job Role Applying For\"] }}\nCandidate Experience: {{ $('Google Sheets Trigger').item.json[\"Total Work Experience\"] }}\n\nRequired skills by role (use ONLY the row that matches the Job Role above):\n- Python Developer: Python, OOP, Django or Flask or FastAPI, REST APIs, SQL, Git, projects\n- Java Developer: Java, OOP, Spring Boot, REST APIs, SQL, Hibernate, Git, projects\n- Full Stack Developer: HTML, CSS, JavaScript, React or Angular, Node.js, a database (SQL or MongoDB), REST APIs, Git, projects\n- AI Engineer: Python, Machine Learning, Deep Learning, Langchain, Langgraph, RAG, NLP or LLMs, GIT and GITHUB, SQL, projects\n- Data Analyst: SQL, Excel, Python (Pandas), Power BI or Tableau, Statistics, Data Cleaning, projects\n- Frontend Developer: HTML, CSS, JavaScript, React or Angular or Vue, Responsive Design, Git, projects\n- Backend Developer: a backend language (Node.js, Python, Java or similar), REST APIs, SQL or NoSQL databases, Authentication, Git, projects\n\nResume:\n{{ $json.text }}\n\nReturn ONLY valid JSON. No extra text, no markdown:\n{\n  \"skills\": [\"only skills actually written in the resume\"],\n  \"experience_years\": 0,\n  \"resume_score\": 0,\n  \"summary\": \"2 line summary\",\n  \"decision\": \"SHORTLIST or REJECT\"\n}\n\nRules:\n- Judge the resume only against the required skills of the applied Job Role.\n- List in \"skills\" ONLY skills explicitly found in the resume text. Do not copy the required skills list.\n- Be fair to freshers: count relevant projects, internships and certifications as experience.\n- Score from 0 to 100.\n- SHORTLIST only if score is 70 or above, otherwise REJECT."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "b6ea0247-8265-4c97-b3b9-b57e542228fd",
+      "name": "Message a model",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        -1184,
+        -800
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "NuirslsqGaCySJb2",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nlet raw = item.content?.parts?.[0]?.text || item.text || JSON.stringify(item);\nraw = raw.replace(/```json|```/g, '').trim();\nconst data = JSON.parse(raw);\n\nreturn [{\n  json: {\n    name: $('Google Sheets Trigger').item.json[\"Full Name\"],\n    email: $('Google Sheets Trigger').item.json[\"Email Address\"],\n    phone: $('Google Sheets Trigger').item.json[\"Mobile Number with Country Code\"],\n    role: $('Google Sheets Trigger').item.json[\"Job Role Applying For\"],\n    skills: data.skills.join(\", \"),\n    experience_years: data.experience_years,\n    resume_score: data.resume_score,\n    summary: data.summary,\n    decision: data.decision\n  }\n}];"
+      },
+      "id": "48347f5a-9c98-43d4-9178-79d470c8a0e9",
+      "name": "Resume Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        -800
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 4
+          },
+          "conditions": [
+            {
+              "id": "8bd05e63-eeae-4c1b-b2b3-d3ee327adbca",
+              "leftValue": "={{ $json.resume_score }}",
+              "rightValue": 70,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "fc659095-2cde-46e2-b007-07655f182f24",
+      "name": "If",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        -608,
+        -800
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://backend.omnidim.io/api/v1/calls/dispatch",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"agent_id\": 295220,\n  \"to_number\": \"+{{ String($json.phone).replace(/\\D/g, '').replace(/^(\\d{10})$/, '91$1') }}\",\n  \"call_context\": {\n    \"candidate_name\": \"{{ $json.name }}\",\n    \"job_role\": \"{{ $json.role }}\"\n  },\n  \"metadata\": {\n    \"email\": \"{{ $json.email }}\",\n    \"resume_score\": \"{{ $json.resume_score }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "10899e45-69ff-4585-89fc-50db2a7c8194",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        -384,
+        -896
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "VgO5Lq8asxtZhjPA",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "amount": 3,
+        "unit": "minutes"
+      },
+      "id": "cd3def14-ba75-4636-92e6-469c56ed9fdf",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.3,
+      "position": [
+        -160,
+        -896
+      ],
+      "webhookId": "fd651262-207d-4f28-9704-8341b39804b0"
+    },
+    {
+      "parameters": {
+        "url": "https://backend.omnidim.io/api/v1/calls/logs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "agentid",
+              "value": "295220"
+            },
+            {
+              "name": "to_number",
+              "value": "={{ $('Resume Result').first().json.phone }}"
+            },
+            {
+              "name": "pagesize",
+              "value": "1"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2c2d7eed-053e-453c-a6c9-0f3f509d83be",
+      "name": "HTTP Request1",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        64,
+        -896
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "VgO5Lq8asxtZhjPA",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const logs = $input.first().json.call_log_data || [];\nconst call = logs[0];   //(for testing)\nconst v = call.extracted_variables || {};\n\nreturn [{\n  json: {\n    call_id: call.id,\n    call_status: call.call_status,\n    call_duration_sec: call.total_call_duration_seconds,\n    sentiment: call.sentiment_score,\n    transcript: call.call_conversation,\n    background_summary: v.background_summary,\n    skills_mentioned: v.skills_mentioned,\n    notice_period: v.notice_period,\n    expected_salary: v.expected_salary,\n    office_comfort: v.office_comfort,\n    communication_rating: v.communication_rating\n  }\n}];"
+      },
+      "id": "b48f8d1e-f12f-49d7-ae2c-7e12a070856b",
+      "name": "Call Result",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        -896
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "models/gemini-2.5-flash",
+          "mode": "list",
+          "cachedResultName": "Gemini 2.5 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "=You are an HR interviewer evaluating a phone screening.\n\nJob Role: {{ $('Resume Result').item.json.role }}\nResume Score: {{ $('Resume Result').item.json.resume_score }}\n\nInterview answers:\nBackground: {{ $json.background_summary }}\nSkills: {{ $json.skills_mentioned }}\nNotice period: {{ $json.notice_period }}\nExpected salary: {{ $json.expected_salary }}\nComfortable with office: {{ $json.office_comfort }}\nCommunication rating: {{ $json.communication_rating }}\n\nTranscript:\n{{ $json.transcript }}\n\nReturn ONLY valid JSON, no extra text, no markdown:\n{\n  \"interview_score\": 0,\n  \"interview_summary\": \"2 line summary of the candidate's interview\",\n  \"final_status\": \"Recommended for Interview or On Hold or Not Recommended\"\n}\n\nRules: interview_score is 0 to 100. Judge communication, technical knowledge for the role, and how well the answers fit the job."
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "f49b81be-ad12-4449-a549-2eaa893e55a4",
+      "name": "Message a model1",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        512,
+        -896
+      ],
+      "credentials": {
+        "googlePalmApi": {
+          "id": "NuirslsqGaCySJb2",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nlet raw = item.content?.parts?.[0]?.text || item.text || JSON.stringify(item);\nraw = raw.replace(/```json|```/g, '').trim();\nconst ai = JSON.parse(raw);\n\nconst r = $('Resume Result').first().json;\nconst c = $('Call Result').first().json;\n\nreturn [{\n  json: {\n    timestamp: new Date().toISOString(),\n    name: r.name,\n    email: r.email,\n    phone: r.phone,\n    role: r.role,\n    resume_score: r.resume_score,\n    resume_summary: r.summary,\n    resume_decision: r.decision,\n    call_status: c.call_status,\n    call_duration_sec: c.call_duration_sec,\n    sentiment: c.sentiment,\n    background: c.background_summary,\n    skills: c.skills_mentioned,\n    notice_period: c.notice_period,\n    expected_salary: c.expected_salary,\n    office_comfort: c.office_comfort,\n    communication_rating: c.communication_rating,\n    interview_score: ai.interview_score,\n    interview_summary: ai.interview_summary,\n    final_status: ai.final_status\n  }\n}];"
+      },
+      "id": "b438c4f3-abc8-49ad-8e73-4802b90cd5d8",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        864,
+        -896
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1k2KDVEvgE4mdO4b4SbL8iMeX06a4jajaDOYFcuVagmI",
+          "mode": "list",
+          "cachedResultName": "HireFlow Candida",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k2KDVEvgE4mdO4b4SbL8iMeX06a4jajaDOYFcuVagmI/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Candidate Tracker",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k2KDVEvgE4mdO4b4SbL8iMeX06a4jajaDOYFcuVagmI/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "name",
+              "displayName": "name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "role",
+              "displayName": "role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "resume_score",
+              "displayName": "resume_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "resume_summary",
+              "displayName": "resume_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "resume_decision",
+              "displayName": "resume_decision",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "call_status",
+              "displayName": "call_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "call_duration_sec",
+              "displayName": "call_duration_sec",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "background",
+              "displayName": "background",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "skills",
+              "displayName": "skills",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "notice_period",
+              "displayName": "notice_period",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "expected_salary",
+              "displayName": "expected_salary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "office_comfort",
+              "displayName": "office_comfort",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "communication_rating",
+              "displayName": "communication_rating",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "interview_score",
+              "displayName": "interview_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "interview_summary",
+              "displayName": "interview_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "final_status",
+              "displayName": "final_status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "locationDefine": {
+            "values": {
+              "headerRow": 8
+            }
+          }
+        }
+      },
+      "id": "909a9b4f-245f-4f92-aa0f-ca97f97d4161",
+      "name": "Append row in sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1088,
+        -896
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ZFZvRhEsRIozUZRH",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.email }}",
+        "subject": "=Update on your application - {{ $json.role }}",
+        "message": "=<div style=\"font-family: Arial, sans-serif; font-size: 15px; color: #222; line-height: 1.6; max-width: 600px;\">\n\n  <p>Dear {{ $json.name }},</p>\n\n  <p>Thank you for applying for the <b>{{ $json.role }}</b> position at <b>HireFlow AI</b> and for sharing your resume.</p>\n\n  <p>After careful review, we will not be moving forward with your application at this time, based on the current requirements of the role.</p>\n\n  <p>We encourage you to apply again for future openings that match your skills.</p>\n\n  <p>Best wishes for your career.</p>\n\n  <p>\n    Regards,<br>\n    <b>HireFlow AI Recruitment Team</b>\n  </p>\n\n</div>",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "8dbc7bf5-c2e2-40c3-90bd-1cb553ff8e14",
+      "name": "Send a message",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        -384,
+        -704
+      ],
+      "webhookId": "ec1504b5-7645-4714-8fac-2a33f85ab722",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "6hMVWHqynetjr8a4",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.file_id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -1632,
+        -800
+      ],
+      "id": "b59ea947-b1b9-4406-ba5a-32090e7d5676",
+      "name": "Download file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "McgnwPeXYnRhbNA3",
+          "name": "Google Drive account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Google Sheets Trigger": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Edit Fields": {
+      "main": [
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Resume Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume Result": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request1": {
+      "main": [
+        [
+          {
+            "node": "Call Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Result": {
+      "main": [
+        [
+          {
+            "node": "Message a model1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "e32af4bb-a281-4f73-a101-3414c539e2b1",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "64ca9c769706edf44098daf8679961cfd44326ca93e08bfe83ddda40204bd7a7"
+  },
+  "nodeGroups": [],
+  "id": "HVjzdSB8C6OGsGow",
+  "tags": []
+}
